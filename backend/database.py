@@ -1,9 +1,8 @@
 """
-EchoSense AI — SQLite persistence layer.
+Per-user analysis history stored in Firestore on Vercel and SQLite locally.
 
-Stores every analysis session (audio, face, multimodal) with timestamps and
-full prediction results so the frontend can display history, statistics, and
-dashboard metrics.
+Firestore documents live below users/{uid}/analysis_sessions, so every history
+and statistics request is scoped to the authenticated Firebase user.
 """
 
 import json
@@ -12,6 +11,8 @@ import sqlite3
 import threading
 from datetime import datetime, timezone
 from typing import Any, Optional
+
+from firebase_service import get_firestore_client, is_vercel
 
 
 DB_PATH = os.getenv(
@@ -33,12 +34,21 @@ def _get_conn() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    """Create tables if they don't exist."""
+    """Initialize Firestore or create the local SQLite tables."""
+    firestore_db = get_firestore_client()
+    if firestore_db:
+        return
+    if is_vercel():
+        raise RuntimeError(
+            "Set FIREBASE_SERVICE_ACCOUNT_JSON to enable authenticated Firestore storage."
+        )
+
     conn = _get_conn()
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS analysis_sessions (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id       TEXT NOT NULL DEFAULT 'local',
             session_type  TEXT NOT NULL CHECK(session_type IN ('audio','face','multimodal')),
             created_at    TEXT NOT NULL DEFAULT (datetime('now')),
             audio_emotion TEXT,
@@ -53,77 +63,150 @@ def init_db() -> None:
             duration_seconds REAL,
             metadata      TEXT
         );
-
+        """
+    )
+    columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(analysis_sessions)")
+    }
+    if "user_id" not in columns:
+        conn.execute(
+            "ALTER TABLE analysis_sessions ADD COLUMN user_id TEXT NOT NULL DEFAULT 'local'"
+        )
+    conn.executescript(
+        """
         CREATE INDEX IF NOT EXISTS idx_sessions_type ON analysis_sessions(session_type);
         CREATE INDEX IF NOT EXISTS idx_sessions_date ON analysis_sessions(created_at);
+        CREATE INDEX IF NOT EXISTS idx_sessions_user_date
+            ON analysis_sessions(user_id, created_at);
         """
     )
     conn.commit()
 
 
 def save_session(
+    user_id: str,
     session_type: str,
     audio_result: Optional[dict] = None,
     face_result: Optional[dict] = None,
     fusion_result: Optional[dict] = None,
     metadata: Optional[dict] = None,
-) -> int:
-    """Persist an analysis session and return its row ID."""
-    conn = _get_conn()
-    now = datetime.now(timezone.utc).isoformat()
+) -> str:
+    """Persist an analysis session for one user and return its ID."""
+    now = datetime.now(timezone.utc)
 
     audio_emotion = audio_confidence = audio_scores = duration = None
     if audio_result:
         audio_emotion = audio_result.get("emotion")
         audio_confidence = audio_result.get("confidence")
-        audio_scores = json.dumps(audio_result.get("probabilities", {}))
+        audio_scores = audio_result.get("probabilities", {})
         duration = audio_result.get("duration_seconds")
 
-    face_emotion = face_scores_json = face_region_json = None
+    face_emotion = face_scores = face_region = None
     if face_result:
         face_emotion = face_result.get("emotion")
-        face_scores_json = json.dumps(face_result.get("scores", {}))
-        face_region_json = json.dumps(face_result.get("face_region", {}))
+        face_scores = face_result.get("scores", {})
+        face_region = face_result.get("face_region", {})
 
-    fusion_emotion = fusion_scores_json = fusion_method = None
+    fusion_emotion = fusion_scores = fusion_method = None
     if fusion_result:
         fusion_emotion = fusion_result.get("emotion")
-        fusion_scores_json = json.dumps(fusion_result.get("scores", {}))
+        fusion_scores = fusion_result.get("scores", {})
         fusion_method = fusion_result.get("method")
 
-    cur = conn.execute(
+    firestore_db = get_firestore_client()
+    if firestore_db:
+        session_ref = (
+            firestore_db.collection("users")
+            .document(user_id)
+            .collection("analysis_sessions")
+            .document()
+        )
+        session_ref.set(
+            {
+                "session_type": session_type,
+                "created_at": now,
+                "audio_emotion": audio_emotion,
+                "audio_confidence": audio_confidence,
+                "audio_scores": audio_scores,
+                "face_emotion": face_emotion,
+                "face_scores": face_scores,
+                "face_region": face_region,
+                "fusion_emotion": fusion_emotion,
+                "fusion_scores": fusion_scores,
+                "fusion_method": fusion_method,
+                "duration_seconds": duration,
+                "metadata": metadata or {},
+            }
+        )
+        return session_ref.id
+    if is_vercel():
+        raise RuntimeError("Firestore is unavailable; analysis history was not saved.")
+
+    conn = _get_conn()
+    cursor = conn.execute(
         """
         INSERT INTO analysis_sessions
-            (session_type, created_at, audio_emotion, audio_confidence,
+            (user_id, session_type, created_at, audio_emotion, audio_confidence,
              audio_scores, face_emotion, face_scores, face_region,
              fusion_emotion, fusion_scores, fusion_method,
              duration_seconds, metadata)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         (
-            session_type, now, audio_emotion, audio_confidence,
-            audio_scores, face_emotion, face_scores_json, face_region_json,
-            fusion_emotion, fusion_scores_json, fusion_method,
-            duration, json.dumps(metadata or {}),
+            user_id, session_type, now.isoformat(), audio_emotion,
+            audio_confidence, json.dumps(audio_scores) if audio_scores is not None else None,
+            face_emotion, json.dumps(face_scores) if face_scores is not None else None,
+            json.dumps(face_region) if face_region is not None else None,
+            fusion_emotion, json.dumps(fusion_scores) if fusion_scores is not None else None,
+            fusion_method, duration, json.dumps(metadata or {}),
         ),
     )
     conn.commit()
-    return cur.lastrowid
+    return str(cursor.lastrowid)
 
 
 def get_history(
+    user_id: str,
     limit: int = 50,
     offset: int = 0,
     session_type: Optional[str] = None,
     emotion: Optional[str] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
-) -> list[dict[str, Any]]:
-    """Fetch analysis history with optional filters."""
-    conn = _get_conn()
-    clauses: list[str] = []
-    params: list[Any] = []
+) -> dict[str, Any]:
+    """Fetch one user's analysis history with optional filters."""
+    firestore_db = get_firestore_client()
+    if firestore_db:
+        sessions = _get_firestore_sessions(firestore_db, user_id)
+        if session_type:
+            sessions = [s for s in sessions if s.get("session_type") == session_type]
+        if emotion:
+            sessions = [
+                s for s in sessions
+                if emotion in (
+                    s.get("audio_emotion"),
+                    s.get("face_emotion"),
+                    s.get("fusion_emotion"),
+                )
+            ]
+        if date_from:
+            sessions = [s for s in sessions if (s.get("timestamp") or "") >= date_from]
+        if date_to:
+            sessions = [s for s in sessions if (s.get("timestamp") or "") <= date_to]
+        sessions.sort(key=lambda s: s.get("timestamp") or "", reverse=True)
+        total = len(sessions)
+        return {
+            "sessions": sessions[offset:offset + limit],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+    if is_vercel():
+        raise RuntimeError("Firestore is unavailable; user history cannot be loaded.")
 
+    conn = _get_conn()
+    clauses = ["user_id = ?"]
+    params: list[Any] = [user_id]
     if session_type:
         clauses.append("session_type = ?")
         params.append(session_type)
@@ -139,111 +222,121 @@ def get_history(
         clauses.append("created_at <= ?")
         params.append(date_to)
 
-    where = ""
-    if clauses:
-        where = "WHERE " + " AND ".join(clauses)
-
+    where = "WHERE " + " AND ".join(clauses)
     rows = conn.execute(
         f"SELECT * FROM analysis_sessions {where} ORDER BY id DESC LIMIT ? OFFSET ?",
         (*params, limit, offset),
     ).fetchall()
-
     total = conn.execute(
         f"SELECT COUNT(*) FROM analysis_sessions {where}", params
     ).fetchone()[0]
-
     return {
-        "sessions": [_row_to_dict(r) for r in rows],
+        "sessions": [_row_to_dict(row) for row in rows],
         "total": total,
         "limit": limit,
         "offset": offset,
     }
 
 
-def get_statistics() -> dict[str, Any]:
-    """Aggregate statistics for the dashboard."""
-    conn = _get_conn()
+def get_statistics(user_id: str) -> dict[str, Any]:
+    """Aggregate statistics from only the requesting user's sessions."""
+    firestore_db = get_firestore_client()
+    if firestore_db:
+        sessions = _get_firestore_sessions(firestore_db, user_id)
+    else:
+        if is_vercel():
+            raise RuntimeError("Firestore is unavailable; user statistics cannot be loaded.")
+        conn = _get_conn()
+        sessions = [
+            _row_to_dict(row)
+            for row in conn.execute(
+                "SELECT * FROM analysis_sessions WHERE user_id = ? ORDER BY id DESC",
+                (user_id,),
+            ).fetchall()
+        ]
 
-    total = conn.execute("SELECT COUNT(*) FROM analysis_sessions").fetchone()[0]
-
-    type_counts = {}
-    for row in conn.execute(
-        "SELECT session_type, COUNT(*) as cnt FROM analysis_sessions GROUP BY session_type"
-    ):
-        type_counts[row["session_type"]] = row["cnt"]
-
-    # Most frequent detected emotion (considering all types)
+    sessions.sort(key=lambda session: session.get("timestamp") or "", reverse=True)
+    type_counts: dict[str, int] = {}
     emotion_freq: dict[str, int] = {}
-    for row in conn.execute("SELECT audio_emotion, face_emotion, fusion_emotion FROM analysis_sessions"):
-        for emo in [row["audio_emotion"], row["face_emotion"], row["fusion_emotion"]]:
-            if emo:
-                emotion_freq[emo] = emotion_freq.get(emo, 0) + 1
-
-    most_frequent = max(emotion_freq, key=emotion_freq.get) if emotion_freq else None
-
-    # Audio emotion distribution
     audio_dist: dict[str, int] = {}
-    for row in conn.execute(
-        "SELECT audio_emotion, COUNT(*) as cnt FROM analysis_sessions WHERE audio_emotion IS NOT NULL GROUP BY audio_emotion"
-    ):
-        audio_dist[row["audio_emotion"]] = row["cnt"]
-
-    # Face emotion distribution
     face_dist: dict[str, int] = {}
-    for row in conn.execute(
-        "SELECT face_emotion, COUNT(*) as cnt FROM analysis_sessions WHERE face_emotion IS NOT NULL GROUP BY face_emotion"
-    ):
-        face_dist[row["face_emotion"]] = row["cnt"]
-
-    # Fusion emotion distribution
     fusion_dist: dict[str, int] = {}
-    for row in conn.execute(
-        "SELECT fusion_emotion, COUNT(*) as cnt FROM analysis_sessions WHERE fusion_emotion IS NOT NULL GROUP BY fusion_emotion"
-    ):
-        fusion_dist[row["fusion_emotion"]] = row["cnt"]
 
-    # Recent 10 sessions
-    recent_rows = conn.execute(
-        "SELECT * FROM analysis_sessions ORDER BY id DESC LIMIT 10"
-    ).fetchall()
+    for session in sessions:
+        session_type = session.get("session_type")
+        if session_type:
+            type_counts[session_type] = type_counts.get(session_type, 0) + 1
+        for field in ("audio_emotion", "face_emotion", "fusion_emotion"):
+            emotion = session.get(field)
+            if emotion:
+                emotion_freq[emotion] = emotion_freq.get(emotion, 0) + 1
+        for field, distribution in (
+            ("audio_emotion", audio_dist),
+            ("face_emotion", face_dist),
+            ("fusion_emotion", fusion_dist),
+        ):
+            emotion = session.get(field)
+            if emotion:
+                distribution[emotion] = distribution.get(emotion, 0) + 1
 
     return {
-        "total_sessions": total,
+        "total_sessions": len(sessions),
         "sessions_by_type": type_counts,
-        "most_frequent_emotion": most_frequent,
+        "most_frequent_emotion": max(emotion_freq, key=emotion_freq.get)
+        if emotion_freq else None,
         "emotion_frequency": emotion_freq,
         "audio_emotion_distribution": audio_dist,
         "face_emotion_distribution": face_dist,
         "fusion_emotion_distribution": fusion_dist,
-        "recent_sessions": [_row_to_dict(r) for r in recent_rows],
+        "recent_sessions": sessions[:10],
     }
 
 
+def _get_firestore_sessions(firestore_db, user_id: str) -> list[dict[str, Any]]:
+    documents = (
+        firestore_db.collection("users")
+        .document(user_id)
+        .collection("analysis_sessions")
+        .stream()
+    )
+    sessions = []
+    for document in documents:
+        session = document.to_dict() or {}
+        session["id"] = document.id
+        sessions.append(_normalize_record(session))
+    return sessions
+
+
 def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
-    d = dict(row)
+    record = dict(row)
+    record.pop("user_id", None)
     for key in ("audio_scores", "face_scores", "face_region", "fusion_scores", "metadata"):
-        if d.get(key):
+        if record.get(key):
             try:
-                d[key] = json.loads(d[key])
+                record[key] = json.loads(record[key])
             except (json.JSONDecodeError, TypeError):
                 pass
+    return _normalize_record(record)
 
-    # Normalized fields and aliases for frontend components
-    d["dominant_emotion"] = (
-        d.get("fusion_emotion")
-        or d.get("face_emotion")
-        or d.get("audio_emotion")
+
+def _normalize_record(record: dict[str, Any]) -> dict[str, Any]:
+    created_at = record.get("created_at")
+    if isinstance(created_at, datetime):
+        created_at = created_at.isoformat()
+    record["created_at"] = created_at
+    record["dominant_emotion"] = (
+        record.get("fusion_emotion")
+        or record.get("face_emotion")
+        or record.get("audio_emotion")
         or "Neutral"
     )
-    d["timestamp"] = d.get("created_at")
+    record["timestamp"] = created_at
 
-    if d.get("face_scores") and isinstance(d["face_scores"], dict) and d.get("face_emotion"):
-        face_key = str(d["face_emotion"]).lower()
-        if face_key in d["face_scores"]:
-            d["face_confidence"] = round(float(d["face_scores"][face_key]), 1)
-        else:
-            d["face_confidence"] = 0.0
-    elif "face_confidence" not in d:
-        d["face_confidence"] = 0.0
-
-    return d
+    face_scores = record.get("face_scores")
+    face_emotion = record.get("face_emotion")
+    if isinstance(face_scores, dict) and face_emotion:
+        face_key = str(face_emotion).lower()
+        record["face_confidence"] = round(float(face_scores.get(face_key, 0)), 1)
+    else:
+        record["face_confidence"] = 0.0
+    return record

@@ -4,6 +4,7 @@ import {
   Play, Square, Wifi, WifiOff, AlertCircle, VideoOff, Volume2,
 } from 'lucide-react';
 import { getWsUrl } from '../services/api';
+import { auth } from '../firebase';
 import { useWebcam } from '../hooks/useWebcam';
 import { convertBlobToWav } from '../utils/audioUtils';
 import EmotionBadge from '../components/EmotionBadge';
@@ -67,6 +68,7 @@ export default function LiveDetection() {
   const [fps, setFps] = useState(0);
 
   const wsRef = useRef(null);
+  const wsAuthenticatedRef = useRef(false);
   const frameIntervalRef = useRef(null);
   const audioIntervalRef = useRef(null);
   const fpsCountRef = useRef(0);
@@ -81,20 +83,28 @@ export default function LiveDetection() {
   const audioStreamRef = useRef(null);
 
   // Connect WebSocket
-  const connectWs = useCallback(() => {
+  const connectWs = useCallback(async () => {
+    const currentUser = auth?.currentUser;
+    const token = currentUser ? await currentUser.getIdToken() : null;
     const url = getWsUrl();
     const ws = new WebSocket(url);
     wsRef.current = ws;
 
     ws.onopen = () => {
-      setWsConnected(true);
-      setError(null);
+      ws.send(JSON.stringify({ type: 'auth', token }));
     };
 
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        if (data.type === 'face_result') {
+        if (data.type === 'auth_ok') {
+          wsAuthenticatedRef.current = true;
+          setWsConnected(true);
+          setError(null);
+        } else if (data.type === 'auth_error') {
+          setError(data.error || 'Live detection authentication failed.');
+          ws.close();
+        } else if (data.type === 'face_result') {
           fpsCountRef.current++;
           faceResultRef.current = data;
           setFaceResult(data);
@@ -140,11 +150,12 @@ export default function LiveDetection() {
     };
 
     ws.onclose = () => {
+      wsAuthenticatedRef.current = false;
       setWsConnected(false);
     };
 
     ws.onerror = () => {
-      setError('WebSocket connection failed. Ensure the backend is running.');
+      setError('Live connection failed. Check your network and Firebase sign-in.');
       setWsConnected(false);
     };
 
@@ -182,7 +193,7 @@ export default function LiveDetection() {
             reader.onloadend = () => {
               if (typeof reader.result === 'string') {
                 const b64 = reader.result.split(',')[1];
-                if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && b64) {
+                if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && wsAuthenticatedRef.current && b64) {
                   wsRef.current.send(JSON.stringify({ type: 'audio_chunk', data: b64 }));
                 }
               }
@@ -236,11 +247,22 @@ export default function LiveDetection() {
       console.warn('Microphone not available:', err);
     }
 
-    const ws = connectWs();
+    let ws;
+    try {
+      ws = await connectWs();
+    } catch (err) {
+      webcam.stop();
+      if (audioStreamRef.current) {
+        audioStreamRef.current.getTracks().forEach((track) => track.stop());
+        audioStreamRef.current = null;
+      }
+      setError(err.message || 'Could not authenticate the live connection.');
+      return;
+    }
     setIsRunning(true);
 
     frameIntervalRef.current = setInterval(() => {
-      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN || !wsAuthenticatedRef.current) return;
       const b64 = webcam.captureBase64();
       if (b64) {
         wsRef.current.send(JSON.stringify({ type: 'face_frame', data: b64 }));
@@ -275,6 +297,7 @@ export default function LiveDetection() {
     }
 
     if (wsRef.current) {
+      wsAuthenticatedRef.current = false;
       wsRef.current.close();
       wsRef.current = null;
     }

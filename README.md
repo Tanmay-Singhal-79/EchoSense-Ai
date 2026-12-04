@@ -35,9 +35,13 @@
    - Rolling live emotion timeline and temporal smoothing.
 
 5. **Analytics & Session History:**
-   - SQLite database storing past sessions with full prediction breakdowns and timestamps.
+   - Per-account Firestore history in production, with local SQLite storage for development.
    - Interactive filtering by modality, emotion, and date.
    - Analytical Dashboard featuring emotion distribution radar/pie charts, modality comparison, and total inference statistics.
+
+6. **Firebase Accounts:**
+   - Email/password registration and login, plus Google sign-in.
+   - Prediction endpoints verify Firebase ID tokens; each account can only read its own saved sessions.
 
 ---
 
@@ -52,7 +56,7 @@ EchoSenseAI_backend_with_both_models/
 │   ├── audio_model.py                        # LogMelCNN Architecture & Inference Engine
 │   ├── face_model.py                         # DeepFace Wrapper & Cache Manager
 │   ├── fusion.py                             # Multimodal Decision-Level Fusion Engine
-│   ├── database.py                           # SQLite Database Manager & History Store
+│   ├── database.py                           # User-scoped Firestore/SQLite History Store
 │   ├── schemas.py                            # Pydantic Request/Response Models
 │   ├── main.py                               # FastAPI App, REST Endpoints, WebSocket
 │   └── requirements.txt                      # Python Dependencies
@@ -155,13 +159,34 @@ Install **GitHub Desktop**, add this project folder as a local repository, creat
 4. After creating the project, open **Project Settings → Environment Variables** and add:
    - `VERCEL_SUPPORT_LARGE_FUNCTIONS` = `1`
    Apply it to **Production** (and **Preview** if needed). Do not add it in the initial import form.
-5. Deploy. The same Vercel URL serves the React app, `/api/*` endpoints, and `/api/ws/live`. No API URL, WebSocket URL, or CORS settings are needed.
+5. Configure Firebase as described below, then deploy. The same Vercel URL serves the React app, `/api/*` endpoints, and `/api/ws/live`. No API URL, WebSocket URL, or CORS settings are needed.
 
-### 3. Verify
+### 3. Configure Firebase Authentication and Firestore
+
+1. In Firebase Console, open **Project settings → General → Your apps** and add a **Web app**. Copy its web configuration.
+2. Open **Authentication → Sign-in method** and enable **Email/Password** and **Google**. Set a support email for Google sign-in.
+3. In **Authentication → Settings → Authorized domains**, add your Vercel production domain (for example, `echo-sense-ai-five.vercel.app`) and `localhost` for local development. Add each Vercel preview domain you want to test.
+4. Open **Firestore Database → Create database** and create it in **Production mode**. Choose a region near the Vercel function region. The backend uses the Firebase Admin SDK, so Firestore client rules can remain deny-by-default.
+5. In **Project settings → Service accounts**, generate a private key. In Vercel **Project Settings → Environment Variables**, add:
+
+   | Name | Value |
+   |---|---|
+   | `VITE_FIREBASE_API_KEY` | `apiKey` from the web app configuration |
+   | `VITE_FIREBASE_AUTH_DOMAIN` | `authDomain` from the web app configuration |
+   | `VITE_FIREBASE_PROJECT_ID` | `projectId` from the web app configuration |
+   | `VITE_FIREBASE_APP_ID` | `appId` from the web app configuration |
+   | `FIREBASE_SERVICE_ACCOUNT_JSON` | The complete service-account JSON key, stored as a sensitive/secret variable |
+
+   Apply these variables to Production and Preview as needed. The `VITE_` values are public client configuration; `FIREBASE_SERVICE_ACCOUNT_JSON` is a private server credential. Paste the service-account JSON directly into Vercel's value field as one JSON value. **Never commit it to GitHub or share it in chat.**
+6. Redeploy after adding or changing environment variables. User analysis records are written to `users/{uid}/analysis_sessions` and history/statistics requests are limited to the authenticated user.
+
+### 4. Verify
 
 Open `<VERCEL_URL>/api/health`. The response should show `status: "ok"` and both model-loaded fields as `true`. Then test the dashboard, audio/face analysis, and live detection. The WebSocket may disconnect at the function duration limit.
 
-History uses a temporary `/tmp` SQLite database on the serverless runtime. It is not durable and may be different between function instances. Camera/microphone access works on Vercel's HTTPS URL.
+On Vercel, analysis history is stored durably in Firestore and scoped to the signed-in Firebase account. Local development uses SQLite when Firebase Admin credentials are not configured. Camera/microphone access works on Vercel's HTTPS URL.
+
+For local Firebase sign-in, create `frontend/.env.local` with the four `VITE_FIREBASE_*` values above and make `FIREBASE_SERVICE_ACCOUNT_JSON` available to the backend process. Without Firebase client settings, local frontend development runs in local-preview mode and stores history in SQLite.
 
 ---
 
@@ -173,9 +198,11 @@ History uses a temporary `/tmp` SQLite database on the serverless runtime. It is
 | `POST` | `/predict/audio` | Accepts audio file (WAV/MP3/WebM/OGG) -> Returns 8-class probabilities |
 | `POST` | `/predict/face` | Accepts face image (JPG/PNG) -> Returns facial emotion scores |
 | `POST` | `/predict/multimodal` | Accepts audio + image + fusion weights -> Returns fused emotion |
-| `GET` | `/history` | Paginated emotion recognition logs with filters |
-| `GET` | `/statistics` | Aggregated statistics for dashboard visualization |
-| `WS` | `/ws/live` | WebSocket connection for real-time live video and audio streaming |
+| `GET` | `/history` | Authenticated user's paginated analysis history |
+| `GET` | `/statistics` | Authenticated user's dashboard aggregates |
+| `WS` | `/ws/live` | Firebase-authenticated real-time video/audio stream |
+
+Prediction, history, and statistics endpoints require a Firebase ID token in the `Authorization: Bearer <token>` header. The WebSocket authenticates with an initial JSON message containing `{ "type": "auth", "token": "<Firebase ID token>" }`.
 
 ---
 

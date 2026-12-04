@@ -1,10 +1,23 @@
+import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
-  Activity, Radio, Mic, Camera, Layers,
-  Database, Info,
+  Activity, Radio, Mic, Camera, Layers, Database, Info, LogOut, UserRound,
 } from 'lucide-react';
+import { useAuth } from '../contexts/useAuth';
 
 export function Navbar({ engineOnline = true }) {
+  const { user, signOut } = useAuth();
+  const [signOutError, setSignOutError] = useState('');
+
+  const handleSignOut = async () => {
+    setSignOutError('');
+    try {
+      await signOut();
+    } catch (error) {
+      setSignOutError(error.message || 'Could not sign out.');
+    }
+  };
+
   const navItems = [
     { to: '/', label: 'Dashboard', icon: <Activity size={14} /> },
     { to: '/live', label: 'Live Analytics', icon: <Radio size={14} /> },
@@ -77,6 +90,24 @@ export function Navbar({ engineOnline = true }) {
 
           {/* Direct Ready-To-Use Action Trigger */}
           <div className="flex items-center gap-2.5 shrink-0">
+            {user && !user.isLocal && (
+              <div className="flex items-center gap-2">
+                <span className="hidden xl:block max-w-36 truncate text-[11px] text-[#8c909c]" title={user.email}>
+                  {user.email}
+                </span>
+                <button
+                  type="button"
+                  className="btn-outline text-xs py-1.5 px-2.5"
+                  onClick={handleSignOut}
+                  title={signOutError || 'Sign out'}
+                  aria-label="Sign out"
+                >
+                  <UserRound size={13} className="hidden sm:block" />
+                  <LogOut size={13} />
+                  <span className="hidden sm:inline">Sign out</span>
+                </button>
+              </div>
+            )}
             <NavLink
               to="/live"
               className="btn-white text-xs py-1.5 px-3.5"

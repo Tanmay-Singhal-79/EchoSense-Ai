@@ -36,7 +36,7 @@ export default function EmotionHistory() {
       const result = await getHistory(params);
       setData(result);
     } catch (err) {
-      setError('Could not load history from SQLite database.');
+      setError('Could not load your analysis history.');
     } finally {
       setLoading(false);
     }
@@ -63,7 +63,7 @@ export default function EmotionHistory() {
               Emotion Session Database
             </h1>
             <span className="status-pill text-[10px] py-0.5 px-2 bg-white/[0.04]">
-              SQLite Store
+              Account Store
             </span>
           </div>
           <p className="text-xs text-[#8c909c]">

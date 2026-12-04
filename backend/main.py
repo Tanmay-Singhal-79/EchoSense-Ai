@@ -23,6 +23,7 @@ from typing import Any, Optional
 
 import numpy as np
 from fastapi import (
+    Depends,
     FastAPI,
     File,
     Form,
@@ -38,6 +39,12 @@ from audio_model import AudioEmotionPredictor
 from face_model import FaceEmotionPredictor
 from fusion import fuse_predictions, AUDIO_LABELS
 from database import init_db, save_session, get_history, get_statistics
+from firebase_auth import (
+    FirebaseAuthUnavailable,
+    InvalidFirebaseToken,
+    require_user,
+    verify_id_token,
+)
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -148,7 +155,10 @@ def health():
 # Audio prediction
 # ---------------------------------------------------------------------------
 @app.post("/predict/audio")
-async def predict_audio(file: UploadFile = File(...)):
+async def predict_audio(
+    file: UploadFile = File(...),
+    user: dict[str, Any] = Depends(require_user),
+):
     data = await read_upload(file)
     try:
         result = audio_predictor.predict(data)
@@ -156,7 +166,7 @@ async def predict_audio(file: UploadFile = File(...)):
         logger.error("Audio prediction failed: %s", exc)
         raise HTTPException(status_code=400, detail=f"Audio prediction failed: {exc}")
 
-    save_session("audio", audio_result=result)
+    save_session(user["uid"], "audio", audio_result=result)
     return {"modality": "audio", **result}
 
 
@@ -164,7 +174,10 @@ async def predict_audio(file: UploadFile = File(...)):
 # Face prediction
 # ---------------------------------------------------------------------------
 @app.post("/predict/face")
-async def predict_face(file: UploadFile = File(...)):
+async def predict_face(
+    file: UploadFile = File(...),
+    user: dict[str, Any] = Depends(require_user),
+):
     data = await read_upload(file)
     try:
         result = face_predictor.predict(data)
@@ -177,7 +190,7 @@ async def predict_face(file: UploadFile = File(...)):
             detail=f"Face detection/emotion analysis failed. Use a clear, front-facing image. Details: {exc}",
         )
 
-    save_session("face", face_result=result)
+    save_session(user["uid"], "face", face_result=result)
     return {"modality": "face", **result}
 
 
@@ -191,6 +204,7 @@ async def predict_multimodal(
     fusion_method: str = Form("average"),
     audio_weight: float = Form(0.5),
     face_weight: float = Form(0.5),
+    user: dict[str, Any] = Depends(require_user),
 ):
     audio_data = await read_upload(audio)
     image_data = await read_upload(image)
@@ -216,7 +230,7 @@ async def predict_multimodal(
         face_weight=face_weight,
     )
 
-    save_session("multimodal", audio_result, face_result, fusion_result)
+    save_session(user["uid"], "multimodal", audio_result, face_result, fusion_result)
 
     return {
         "audio": audio_result,
@@ -236,8 +250,10 @@ def history(
     emotion: Optional[str] = Query(None),
     date_from: Optional[str] = Query(None),
     date_to: Optional[str] = Query(None),
+    user: dict[str, Any] = Depends(require_user),
 ):
     return get_history(
+        user_id=user["uid"],
         limit=limit,
         offset=offset,
         session_type=session_type,
@@ -248,8 +264,8 @@ def history(
 
 
 @app.get("/statistics")
-def statistics():
-    return get_statistics()
+def statistics(user: dict[str, Any] = Depends(require_user)):
+    return get_statistics(user["uid"])
 
 
 # ---------------------------------------------------------------------------
@@ -268,7 +284,35 @@ async def websocket_live(ws: WebSocket):
     """
     await ws.accept()
     logger.info("WebSocket client connected")
+    user_id = None
+    latest_audio_result = None
+    latest_face_result = None
     try:
+        try:
+            auth_message = json.loads(await ws.receive_text())
+        except json.JSONDecodeError:
+            await ws.send_json({"type": "auth_error", "error": "Invalid authentication message"})
+            await ws.close(code=1008)
+            return
+        if not isinstance(auth_message, dict) or auth_message.get("type") != "auth":
+            await ws.send_json({"type": "auth_error", "error": "Authentication required"})
+            await ws.close(code=1008)
+            return
+        try:
+            user = verify_id_token(auth_message.get("token"))
+        except FirebaseAuthUnavailable as exc:
+            logger.error("WebSocket Firebase configuration error: %s", exc)
+            await ws.send_json({"type": "auth_error", "error": "Authentication is unavailable"})
+            await ws.close(code=1011)
+            return
+        except InvalidFirebaseToken:
+            await ws.send_json({"type": "auth_error", "error": "Authentication failed"})
+            await ws.close(code=1008)
+            return
+
+        user_id = user["uid"]
+        await ws.send_json({"type": "auth_ok"})
+
         while True:
             raw = await ws.receive_text()
             try:
@@ -293,6 +337,7 @@ async def websocket_live(ws: WebSocket):
             if msg_type == "face_frame":
                 try:
                     result = face_predictor.predict_no_enforce(payload)
+                    latest_face_result = result
                     await ws.send_json({"type": "face_result", **result})
                 except Exception as exc:
                     await ws.send_json({"type": "face_error", "error": str(exc)})
@@ -300,6 +345,7 @@ async def websocket_live(ws: WebSocket):
             elif msg_type == "audio_chunk":
                 try:
                     result = audio_predictor.predict(payload)
+                    latest_audio_result = result
                     await ws.send_json({"type": "audio_result", **result})
                 except Exception as exc:
                     await ws.send_json({"type": "audio_error", "error": str(exc)})
@@ -322,7 +368,8 @@ async def websocket_live(ws: WebSocket):
                         face_res = None
 
                 fusion_res = fuse_predictions(audio_res, face_res)
-                save_session("multimodal", audio_res, face_res, fusion_res)
+                latest_audio_result = audio_res
+                latest_face_result = face_res
                 await ws.send_json({
                     "type": "multimodal_result",
                     "audio": audio_res,
@@ -336,6 +383,28 @@ async def websocket_live(ws: WebSocket):
         logger.info("WebSocket client disconnected")
     except Exception as exc:
         logger.error("WebSocket error: %s", exc)
+    finally:
+        if user_id and (latest_audio_result or latest_face_result):
+            session_type = (
+                "multimodal"
+                if latest_audio_result and latest_face_result
+                else "audio" if latest_audio_result else "face"
+            )
+            fusion_result = (
+                fuse_predictions(latest_audio_result, latest_face_result)
+                if latest_audio_result and latest_face_result
+                else None
+            )
+            try:
+                save_session(
+                    user_id,
+                    session_type,
+                    latest_audio_result,
+                    latest_face_result,
+                    fusion_result,
+                )
+            except Exception as exc:
+                logger.error("Could not save completed live analysis: %s", exc)
 
 
 # ---------------------------------------------------------------------------

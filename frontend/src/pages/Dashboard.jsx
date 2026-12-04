@@ -23,7 +23,7 @@ export default function Dashboard() {
       .finally(() => setLoading(false));
   }, []);
 
-  const totalSessions = stats?.total_sessions || 128;
+  const totalSessions = stats?.total_sessions ?? 0;
   const activeStreams = 12;
   const valence = '+0.64';
   const distressAlerts = 3;
