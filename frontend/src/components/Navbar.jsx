@@ -38,9 +38,9 @@ export function Navbar({ engineOnline = true }) {
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#000000]/95 backdrop-blur-xl">
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
-        <div className="flex min-h-14 items-center justify-between gap-2 py-2">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+      <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8">
+        <div className="flex min-h-14 w-full min-w-0 items-center justify-between gap-2 py-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.08] text-white sm:h-9 sm:w-9">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 2a4 4 0 0 0-4 4v12a4 4 0 0 0 8 0V6a4 4 0 0 0-4-4Z" />
@@ -48,7 +48,7 @@ export function Navbar({ engineOnline = true }) {
                 <path d="M8 10a6 6 0 0 0-6 6v2" />
               </svg>
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="truncate text-sm font-bold tracking-tight text-white sm:text-base">
                   EchoSense AI
@@ -80,7 +80,7 @@ export function Navbar({ engineOnline = true }) {
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             {user && !user.isLocal && (
               <div className="flex items-center gap-2">
                 <span className="hidden max-w-40 truncate text-[11px] text-[#8c909c] 2xl:block" title={user.email}>
@@ -115,21 +115,21 @@ export function Navbar({ engineOnline = true }) {
         </div>
 
         {menuOpen && (
-          <nav aria-label="Mobile navigation" className="grid grid-cols-2 gap-2 border-t border-white/10 py-3 xl:hidden">
+          <nav aria-label="Mobile navigation" className="grid w-full min-w-0 grid-cols-2 gap-2 border-t border-white/10 py-3 xl:hidden">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 onClick={() => setMenuOpen(false)}
                 className={({ isActive }) =>
-                  `flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                  `flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors ${
                     isActive
                       ? 'bg-white text-black'
                       : 'bg-white/[0.04] text-[#c4c6ce] hover:bg-white/[0.08]'
                   }`
                 }
               >
-                {item.icon}
+                <span className="shrink-0">{item.icon}</span>
                 <span className="min-w-0 break-words">{item.label}</span>
               </NavLink>
             ))}
