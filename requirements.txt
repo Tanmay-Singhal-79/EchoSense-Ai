@@ -4,7 +4,8 @@ uvicorn[standard]
 python-multipart
 websockets
 torch==2.6.0+cpu
-librosa
+librosa==0.9.2
+setuptools<81
 numpy>=1.26,<2.0
 soundfile
 opencv-python-headless>=4.8,<4.12
