@@ -1,3 +1,23 @@
+[project]
+name = "echosense-ai"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "python-multipart",
+    "websockets",
+    "torch",
+    "librosa",
+    "numpy>=1.26,<2.0",
+    "soundfile",
+    "opencv-python-headless>=4.8,<4.12",
+    "deepface",
+    "tf-keras==2.18.0",
+    "tensorflow==2.18.1",
+    "pydantic>=2.0",
+]
+
 [tool.vercel]
 entrypoint = "app:app"
 
