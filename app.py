@@ -31,4 +31,5 @@ app.frontend(
     "/",
     directory=str(PROJECT_DIR / "frontend" / "dist"),
     fallback="index.html",
+    check_dir=False,
 )
