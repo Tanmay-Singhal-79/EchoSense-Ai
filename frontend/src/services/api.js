@@ -54,5 +54,9 @@ export const getWsUrl = () => {
   if (wsBase) return `${wsBase}/ws/live`;
   const loc = window.location;
   const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${loc.host}/ws/live`;
+  const apiBase = import.meta.env.VITE_API_URL || '/api';
+  if (/^https?:\/\//.test(apiBase)) {
+    return `${apiBase.replace(/^http/, 'ws').replace(/\/$/, '')}/ws/live`;
+  }
+  return `${proto}//${loc.host}${apiBase.replace(/\/$/, '')}/ws/live`;
 };

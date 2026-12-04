@@ -135,6 +135,33 @@ Visit **[http://localhost:5173](http://localhost:5173)** in your browser.
 
 ---
 
+## ☁️ Deploy Frontend + Backend Together on Vercel
+
+The root Vercel setup serves the React/Vite build and the FastAPI API from one project and one origin. It uses Vercel's Python runtime and FastAPI static-frontend support, so no separate API URL or CORS configuration is needed.
+
+> **Important free-plan limits:** The model dependencies make this a large Python function, so enable Vercel Large Functions. Hobby functions still have a 2 GB memory limit and a 300-second maximum duration. On the local machine used to prepare this setup, the backend used about 1.7 GB private memory after model startup; Vercel may run out of memory during inference. Large Functions increase the bundle-size allowance, not the memory limit. If Vercel reports an out-of-memory error, this full model stack will need model/runtime optimization or a different host.
+
+### 1. Publish this project to GitHub
+
+Install **GitHub Desktop**, add this project folder as a local repository, create the repository if prompted, then publish it to GitHub. The repository can be public or private. The root `.gitignore` excludes local virtual environments, `node_modules`, and the local database; model weights are included.
+
+### 2. Configure the Vercel project
+
+1. Import the GitHub repository into Vercel.
+2. Set **Root Directory** to the repository root (`./`), not `frontend`.
+3. Use Python 3.12 if Vercel asks for a Python version. The root `pyproject.toml` builds the frontend and identifies the FastAPI entrypoint.
+4. Add this **Production** environment variable:
+   - `VERCEL_SUPPORT_LARGE_FUNCTIONS` = `1`
+5. Deploy. The same Vercel URL serves the React app, `/api/*` endpoints, and `/api/ws/live`. No API URL, WebSocket URL, or CORS settings are needed.
+
+### 3. Verify
+
+Open `<VERCEL_URL>/api/health`. The response should show `status: "ok"` and both model-loaded fields as `true`. Then test the dashboard, audio/face analysis, and live detection. The WebSocket may disconnect at the function duration limit.
+
+History uses a temporary `/tmp` SQLite database on the serverless runtime. It is not durable and may be different between function instances. Camera/microphone access works on Vercel's HTTPS URL.
+
+---
+
 ## 📡 API Reference
 
 | Method | Endpoint | Description |
