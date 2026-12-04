@@ -7,7 +7,7 @@ import AcousticSpectrum from '../components/AcousticSpectrum';
 
 export default function About() {
   return (
-    <div className="space-y-12 max-w-5xl mx-auto py-4 animate-fadeIn">
+    <div className="mx-auto max-w-5xl space-y-8 py-2 animate-fadeIn sm:space-y-12 sm:py-4">
       {/* ─── Hero Section (matching Reference Image 3) ────────────────── */}
       <div className="text-center space-y-5 max-w-3xl mx-auto pt-4">
         <div className="inline-flex items-center gap-2 status-pill py-1 px-3.5 bg-white/[0.04]">
@@ -23,27 +23,27 @@ export default function About() {
               <path d="M8 10a6 6 0 0 0-6 6v2" />
             </svg>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+          <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
             EchoSense AI
           </h1>
         </div>
 
-        <h2 className="text-4xl sm:text-6xl font-extrabold text-white tracking-tighter leading-none">
+        <h2 className="text-3xl font-extrabold leading-tight tracking-tighter text-white sm:text-6xl">
           Understand the human signal.
         </h2>
 
-        <p className="text-base sm:text-lg text-[#8c909c] leading-relaxed max-w-2xl mx-auto">
+        <p className="mx-auto max-w-2xl text-sm leading-relaxed text-[#8c909c] sm:text-lg">
           EchoSense AI unifies deep speech acoustic features (pitch, tone, speech velocity)
           with high-frequency visual facial emotion indicators through attention-based
           multi-modal fusion. Real-time sentiment intelligence engineered for high-consequence interactions.
         </p>
 
-        <div className="pt-2 flex justify-center gap-3">
-          <NavLink to="/live" className="btn-white text-xs px-6 py-3">
+        <div className="flex flex-col justify-center gap-3 pt-2 sm:flex-row">
+          <NavLink to="/live" className="btn-white w-full justify-center px-6 py-3 text-xs sm:w-auto">
             <Radio size={14} className="text-black" />
             <span>Launch Live Multi-Modal Feed</span>
           </NavLink>
-          <NavLink to="/" className="btn-outline text-xs px-6 py-3">
+          <NavLink to="/" className="btn-outline w-full justify-center px-6 py-3 text-xs sm:w-auto">
             <span>Explore Analytics Dashboard</span>
           </NavLink>
         </div>
@@ -61,7 +61,7 @@ export default function About() {
       </div>
 
       {/* ─── 3 Column Feature Cards (matching Reference Image 3) ────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 sm:gap-5">
         {/* Card 1 */}
         <div className="mono-card p-6 space-y-3">
           <div className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-white/90">
@@ -103,14 +103,14 @@ export default function About() {
       </div>
 
       {/* ─── Technical Specifications Table (matching Reference Image 4) ─ */}
-      <div className="mono-card p-8 space-y-6">
-        <div className="flex items-center justify-between">
+      <div className="mono-card min-w-0 space-y-5 p-4 sm:space-y-6 sm:p-8">
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-white/90">
               <Cpu size={16} />
             </div>
-            <div>
-              <h3 className="text-lg font-bold text-white tracking-tight">
+            <div className="min-w-0">
+              <h3 className="break-words text-base font-bold tracking-tight text-white sm:text-lg">
                 EchoSense AI Pipeline Architecture
               </h3>
               <p className="text-xs text-[#717686]">
@@ -124,27 +124,27 @@ export default function About() {
         <div className="divide-y divide-white/[0.06] text-xs font-mono">
           <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span className="text-[#8c909c]">Audio Model Architecture</span>
-            <span className="text-white font-semibold">Custom LogMelCNN (3 Conv2D Blocks + AdaptiveAvgPool)</span>
+            <span className="break-words font-semibold text-white sm:text-right">Custom LogMelCNN (3 Conv2D Blocks + AdaptiveAvgPool)</span>
           </div>
           <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span className="text-[#8c909c]">Audio Preprocessing</span>
-            <span className="text-white font-semibold">16 kHz Mono • 64 Mel Bins • n_fft 1024 • hop 256 • Z-score Norm</span>
+            <span className="break-words font-semibold text-white sm:text-right">16 kHz Mono • 64 Mel Bins • n_fft 1024 • hop 256 • Z-score Norm</span>
           </div>
           <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span className="text-[#8c909c]">Visual Model Architecture</span>
-            <span className="text-white font-semibold">DeepFace Facial Emotion Recognition (FER)</span>
+            <span className="break-words font-semibold text-white sm:text-right">DeepFace Facial Emotion Recognition (FER)</span>
           </div>
           <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span className="text-[#8c909c]">Local Model Checkpoints</span>
-            <span className="text-emerald-400 font-semibold">logmel_cnn_v2_best.pth & facial_expression_model_weights.h5</span>
+            <span className="break-words font-semibold text-emerald-400 sm:text-right">logmel_cnn_v2_best.pth & facial_expression_model_weights.h5</span>
           </div>
           <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span className="text-[#8c909c]">Fusion Layer</span>
-            <span className="text-white font-semibold">Attention-Based Decision Late Fusion (Configurable Weights)</span>
+            <span className="break-words font-semibold text-white sm:text-right">Attention-Based Decision Late Fusion (Configurable Weights)</span>
           </div>
           <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span className="text-[#8c909c]">Target Latency</span>
-            <span className="text-emerald-400 font-semibold">&lt; 45ms per frame (Sub-50ms WebSocket Stream)</span>
+            <span className="break-words font-semibold text-emerald-400 sm:text-right">&lt; 45ms per frame (Sub-50ms WebSocket Stream)</span>
           </div>
         </div>
       </div>

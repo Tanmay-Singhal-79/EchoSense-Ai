@@ -23,26 +23,26 @@ export default function EmotionChart({ scores, title, height = 300 }) {
     .sort((a, b) => b.value - a.value);
 
   return (
-    <div className="glass-card p-6">
+    <div className="glass-card min-w-0 p-4 sm:p-6">
       {title && (
         <h3 className="text-sm font-semibold text-[#9ca0bf] uppercase tracking-wider mb-4">
           {title}
         </h3>
       )}
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} layout="vertical" margin={{ left: 20, right: 20 }}>
+        <BarChart data={data} layout="vertical" margin={{ left: 0, right: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(108,99,255,0.08)" />
           <XAxis
             type="number"
             domain={[0, 100]}
-            tick={{ fill: '#9ca0bf', fontSize: 12 }}
+            tick={{ fill: '#9ca0bf', fontSize: 11 }}
             axisLine={{ stroke: 'rgba(108,99,255,0.15)' }}
           />
           <YAxis
             type="category"
             dataKey="name"
-            width={90}
-            tick={{ fill: '#e4e4f0', fontSize: 13 }}
+            width={76}
+            tick={{ fill: '#e4e4f0', fontSize: 11 }}
             axisLine={false}
           />
           <Tooltip

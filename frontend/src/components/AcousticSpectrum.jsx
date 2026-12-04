@@ -29,10 +29,10 @@ export function AcousticSpectrum({
   }, [isActive]);
 
   return (
-    <div className="mono-card p-5 space-y-4">
+    <div className="mono-card min-w-0 space-y-4 p-4 sm:p-5">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
           <span className="text-white font-medium text-sm tracking-tight">
             Acoustic Emotion Stream
@@ -45,7 +45,7 @@ export function AcousticSpectrum({
         </div>
 
         {/* Micro Metric Pills */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="metric-pill">
             <Radio size={12} className="text-white/70" /> {pitch} Pitch
           </span>
@@ -74,7 +74,7 @@ export function AcousticSpectrum({
       </div>
 
       {/* Footer labels */}
-      <div className="flex items-center justify-between text-[11px] text-[#717686] font-mono">
+      <div className="flex flex-col gap-1 font-mono text-[10px] text-[#717686] sm:flex-row sm:items-center sm:justify-between sm:text-[11px]">
         <span>CNN-LSTM Acoustic Feature Extraction</span>
         <span>Multi-Modal Fusion Ready</span>
       </div>

@@ -72,8 +72,8 @@ export default function MultimodalAnalysis() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold leading-tight tracking-tight text-white sm:text-2xl md:text-3xl">
               Multimodal Fusion Perception
             </h1>
             <span className="status-pill text-[10px] py-0.5 px-2 bg-white/[0.04]">
@@ -86,7 +86,7 @@ export default function MultimodalAnalysis() {
         </div>
 
         <button
-          className={`btn-outline text-xs px-4 py-2 ${showConfig ? 'bg-white/10 text-white' : ''}`}
+          className={`btn-outline w-full justify-center px-4 py-2 text-xs sm:w-auto ${showConfig ? 'bg-white/10 text-white' : ''}`}
           onClick={() => setShowConfig(!showConfig)}
         >
           <Sliders size={13} />
@@ -96,8 +96,8 @@ export default function MultimodalAnalysis() {
 
       {/* Fusion Configuration Card */}
       {showConfig && (
-        <div className="mono-card p-6 space-y-4 border-white/20 animate-fadeIn">
-          <div className="flex items-center justify-between">
+        <div className="mono-card space-y-4 border-white/20 p-4 animate-fadeIn sm:p-6">
+          <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
               Multimodal Strategy Parameters
             </h3>
@@ -163,7 +163,7 @@ export default function MultimodalAnalysis() {
       {/* Input Section (2 Columns) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Audio Input Box */}
-        <div className="mono-card p-6 space-y-4">
+        <div className="mono-card min-w-0 space-y-4 p-4 sm:p-6">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-white font-semibold text-sm">
               <Mic size={15} className="text-white/80" /> Acoustic Modality Input
@@ -173,7 +173,7 @@ export default function MultimodalAnalysis() {
 
           {!audioFile ? (
             <div
-              className="p-8 rounded-xl border border-dashed border-white/15 text-center hover:border-white/30 cursor-pointer transition-all bg-white/[0.02]"
+              className="cursor-pointer rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-5 text-center transition-all hover:border-white/30 sm:p-8"
               onClick={() => audioInputRef.current?.click()}
             >
               <Mic size={20} className="mx-auto mb-2 text-white/60" />
@@ -187,12 +187,12 @@ export default function MultimodalAnalysis() {
               />
             </div>
           ) : (
-            <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <div className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span className="text-xs font-mono text-white truncate max-w-xs">{audioFile.name}</span>
+                <span className="min-w-0 truncate font-mono text-xs text-white">{audioFile.name}</span>
               </div>
-              <button className="text-xs text-[#8c909c] hover:text-white underline cursor-pointer" onClick={() => setAudioFile(null)}>
+              <button className="min-h-11 shrink-0 px-2 text-xs text-[#8c909c] underline hover:text-white" onClick={() => setAudioFile(null)}>
                 Clear
               </button>
             </div>
@@ -207,23 +207,23 @@ export default function MultimodalAnalysis() {
               </button>
             )}
             {recorder.isRecording && (
-              <div className="flex items-center justify-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-3">
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
                 <span className="text-xs font-mono text-white">Recording ({recorder.duration}s)</span>
                 <button className="btn-danger text-[11px] py-1 px-3" onClick={recorder.stop}>Stop</button>
               </div>
             )}
             {recorder.audioBlob && (
-              <div className="flex items-center justify-between p-2 rounded-xl bg-white/[0.03] border border-white/5">
-                <span className="text-xs text-emerald-400 font-mono">✓ Recorded ({recorder.duration}s)</span>
-                <button className="text-xs text-[#8c909c] hover:text-white underline cursor-pointer" onClick={() => recorder.start()}>Retake</button>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/[0.03] p-2">
+                <span className="text-xs font-mono text-emerald-400">✓ Recorded ({recorder.duration}s)</span>
+                <button className="min-h-11 px-2 text-xs text-[#8c909c] underline hover:text-white" onClick={() => recorder.start()}>Retake</button>
               </div>
             )}
           </div>
         </div>
 
         {/* Visual Input Box */}
-        <div className="mono-card p-6 space-y-4">
+        <div className="mono-card min-w-0 space-y-4 p-4 sm:p-6">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-white font-semibold text-sm">
               <Camera size={15} className="text-white/80" /> Visual Modality Input
@@ -233,7 +233,7 @@ export default function MultimodalAnalysis() {
 
           {!imageFile ? (
             <div
-              className="p-8 rounded-xl border border-dashed border-white/15 text-center hover:border-white/30 cursor-pointer transition-all bg-white/[0.02]"
+              className="cursor-pointer rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-5 text-center transition-all hover:border-white/30 sm:p-8"
               onClick={() => imageInputRef.current?.click()}
             >
               <Camera size={20} className="mx-auto mb-2 text-white/60" />
@@ -247,12 +247,12 @@ export default function MultimodalAnalysis() {
               />
             </div>
           ) : (
-            <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <img src={URL.createObjectURL(imageFile)} alt="Selected face" className="w-9 h-9 rounded-lg object-cover border border-white/10" />
-                <span className="text-xs font-mono text-white truncate max-w-xs">{imageFile.name || 'Webcam Snapshot'}</span>
+                <span className="min-w-0 truncate font-mono text-xs text-white">{imageFile.name || 'Webcam Snapshot'}</span>
               </div>
-              <button className="text-xs text-[#8c909c] hover:text-white underline cursor-pointer" onClick={() => setImageFile(null)}>
+              <button className="min-h-11 shrink-0 px-2 text-xs text-[#8c909c] underline hover:text-white" onClick={() => setImageFile(null)}>
                 Clear
               </button>
             </div>
@@ -280,9 +280,9 @@ export default function MultimodalAnalysis() {
                     isActive={webcam.isActive}
                   />
                 </div>
-                <div className="flex gap-2 justify-center">
+                <div className="flex flex-col justify-center gap-2 sm:flex-row">
                   <button
-                    className="btn-white text-xs py-1.5 px-4"
+                    className="btn-white w-full justify-center px-4 py-1.5 text-xs sm:w-auto"
                     onClick={async () => {
                       const blob = await webcam.captureFrame();
                       if (blob) {
@@ -293,7 +293,7 @@ export default function MultimodalAnalysis() {
                   >
                     Take Snapshot
                   </button>
-                  <button className="btn-danger text-xs py-1.5 px-3" onClick={webcam.stop}>
+                  <button className="btn-danger w-full justify-center px-3 py-1.5 text-xs sm:w-auto" onClick={webcam.stop}>
                     Cancel
                   </button>
                 </div>
@@ -306,7 +306,7 @@ export default function MultimodalAnalysis() {
       {/* Primary Action Button */}
       <div className="text-center pt-2">
         <button
-          className="btn-white text-xs px-8 py-3.5 shadow-lg shadow-white/10"
+        className="btn-white w-full justify-center px-8 py-3.5 text-xs shadow-lg shadow-white/10 sm:w-auto"
           onClick={handleAnalyze}
           disabled={loading}
         >
@@ -351,8 +351,8 @@ export default function MultimodalAnalysis() {
 
           {/* Fused Probability Chart */}
           {result.fusion?.scores && (
-            <div className="mono-card p-6 space-y-4">
-              <div className="flex items-center justify-between">
+            <div className="mono-card min-w-0 space-y-4 p-4 sm:p-6">
+                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="text-sm font-semibold text-white">
                   Fused Emotion Probability Distribution
                 </h3>

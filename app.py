@@ -25,7 +25,10 @@ async def lifespan(app):
         yield
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(
+    lifespan=lifespan,
+    telemetry={"tracing": False, "metrics": False, "logs": False},
+)
 app.mount("/api", backend_app)
 app.frontend(
     "/",

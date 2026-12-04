@@ -317,8 +317,8 @@ export default function LiveDetection() {
       {/* ─── Header matching Reference Image 2 ─────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5 mb-1">
-            <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold leading-tight tracking-tight text-white sm:text-2xl md:text-3xl">
               Live Multi-Modal Analytics
             </h1>
             <span className="status-pill text-[10px] py-0.5 px-2 bg-white/[0.04]">
@@ -330,8 +330,8 @@ export default function LiveDetection() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="status-pill text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="status-pill max-w-full whitespace-normal text-xs">
             <span className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-400' : 'bg-neutral-600'} animate-pulse`} />
             {wsConnected ? 'Real-Time Ingestion Active' : 'Disconnected'}
           </span>
@@ -352,8 +352,8 @@ export default function LiveDetection() {
       )}
 
       {/* Primary Action Button */}
-      <div className="flex items-center justify-between p-4 mono-card bg-gradient-to-r from-[#0d0e13] via-[#090a0d] to-[#0d0e13]">
-        <div className="flex items-center gap-3">
+      <div className="mono-card flex flex-col items-stretch gap-4 bg-gradient-to-r from-[#0d0e13] via-[#090a0d] to-[#0d0e13] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
           <div className={`w-3 h-3 rounded-full ${isRunning ? 'bg-red-500 animate-ping' : 'bg-neutral-600'}`} />
           <div>
             <p className="text-xs font-semibold text-white">
@@ -366,12 +366,12 @@ export default function LiveDetection() {
         </div>
 
         {!isRunning ? (
-          <button className="btn-white text-xs px-6 py-2.5" onClick={startLive}>
+          <button className="btn-white w-full justify-center px-6 py-2.5 text-xs sm:w-auto" onClick={startLive}>
             <Play size={14} className="text-black" />
             <span>Start Live Ingestion</span>
           </button>
         ) : (
-          <button className="btn-danger text-xs px-6 py-2.5" onClick={stopLive}>
+          <button className="btn-danger w-full justify-center px-6 py-2.5 text-xs sm:w-auto" onClick={stopLive}>
             <Square size={14} />
             <span>Stop Ingestion</span>
           </button>
@@ -383,8 +383,8 @@ export default function LiveDetection() {
         {/* Left Column (7 cols): Camera HUD & Acoustic Spectrum */}
         <div className="lg:col-span-7 space-y-6">
           {/* Live Multimodal Session Feed Card */}
-          <div className="mono-card p-6 space-y-4">
-            <div className="flex items-center justify-between">
+          <div className="mono-card min-w-0 space-y-4 p-4 sm:p-6">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
                 <span className="text-white/60 text-sm">📷</span>
                 <h3 className="text-white font-semibold text-base tracking-tight">
@@ -397,7 +397,7 @@ export default function LiveDetection() {
             </div>
 
             {/* Video Viewport matching Screenshot 2 */}
-            <div className="relative min-h-[380px] bg-[#050608] rounded-2xl border border-white/10 overflow-hidden flex flex-col justify-between p-4">
+            <div className="relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-[#050608] p-2 sm:min-h-[380px] sm:p-4">
               <video
                 ref={webcam.setVideoRef}
                 autoPlay
@@ -455,7 +455,7 @@ export default function LiveDetection() {
             </div>
 
             {/* Emotion Percentage Breakdown Bar (matching Reference Screenshot 2) */}
-            <div className="grid grid-cols-3 gap-3 pt-1">
+            <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3 sm:gap-3">
               <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
                 <span className="text-xs text-[#8c909c]">Happiness</span>
                 <span className="text-xs font-mono font-bold text-white">
@@ -490,8 +490,8 @@ export default function LiveDetection() {
         {/* Right Column (5 cols): Fused & Individual Modalities */}
         <div className="lg:col-span-5 space-y-5">
           {/* Multimodal Fused Emotion Card */}
-          <div className="mono-card p-6 space-y-4 border-white/20 bg-gradient-to-b from-[#121318] to-[#0b0c0e]">
-            <div className="flex items-center justify-between">
+          <div className="mono-card min-w-0 space-y-4 border-white/20 bg-gradient-to-b from-[#121318] to-[#0b0c0e] p-4 sm:p-6">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
                 <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
@@ -514,7 +514,7 @@ export default function LiveDetection() {
           </div>
 
           {/* Facial Emotion (DeepFace) Card */}
-          <div className="mono-card p-5 space-y-3">
+          <div className="mono-card min-w-0 space-y-3 p-4 sm:p-5">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-semibold text-[#8c909c] uppercase tracking-wider flex items-center gap-1.5">
                 <Camera size={13} className="text-white/70" /> Facial Emotion (DeepFace)
@@ -535,7 +535,7 @@ export default function LiveDetection() {
           </div>
 
           {/* Audio Emotion (LogMelCNN) Card */}
-          <div className="mono-card p-5 space-y-3">
+          <div className="mono-card min-w-0 space-y-3 p-4 sm:p-5">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-semibold text-[#8c909c] uppercase tracking-wider flex items-center gap-1.5">
                 <Mic size={13} className="text-white/70" /> Audio Emotion (LogMelCNN)

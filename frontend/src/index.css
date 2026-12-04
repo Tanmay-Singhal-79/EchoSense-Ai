@@ -28,6 +28,13 @@
     box-sizing: border-box;
   }
 
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-height: 100%;
+  }
+
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     background: #000000;
@@ -41,6 +48,7 @@
 @layer components {
   /* Sleek deep black card with subtle border matching reference */
   .mono-card {
+    min-width: 0;
     background: #0b0c0e;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 20px;
@@ -102,6 +110,26 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
+  }
+
+  @media (max-width: 639px) {
+    .btn-white,
+    .btn-outline,
+    .btn-danger {
+      min-height: 44px;
+    }
+
+    input:not([type="range"]),
+    select {
+      min-height: 44px;
+      max-width: 100%;
+    }
+
+    .metric-pill {
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
   }
 
   .btn-white:hover {

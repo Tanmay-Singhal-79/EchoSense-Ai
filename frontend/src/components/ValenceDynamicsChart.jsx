@@ -15,7 +15,7 @@ const DEFAULT_DATA = [
 
 export function ValenceDynamicsChart({ data = DEFAULT_DATA }) {
   return (
-    <div className="mono-card p-6 space-y-4">
+    <div className="mono-card min-w-0 space-y-4 p-4 sm:p-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -87,7 +87,7 @@ export function ValenceDynamicsChart({ data = DEFAULT_DATA }) {
       </div>
 
       {/* Legend */}
-      <div className="flex items-center justify-end gap-6 text-xs text-[#8c909c]">
+      <div className="flex flex-wrap items-center justify-start gap-x-4 gap-y-2 text-xs text-[#8c909c] sm:justify-end">
         <div className="flex items-center gap-2">
           <div className="w-3 h-0.5 bg-white" />
           <span>Valence (State)</span>

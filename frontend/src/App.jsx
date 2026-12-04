@@ -33,7 +33,7 @@ function ProtectedLayout({ engineOnline }) {
   return (
     <div className="min-h-screen bg-[#000000] text-[#ededed] flex flex-col selection:bg-white selection:text-black">
       <Navbar engineOnline={engineOnline} />
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="flex-1 max-w-7xl w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8">
         <Outlet />
       </main>
     </div>

@@ -56,8 +56,8 @@ export default function AudioAnalysis() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold leading-tight tracking-tight text-white sm:text-2xl md:text-3xl">
               Speech Emotion Recognition
             </h1>
             <span className="status-pill text-[10px] py-0.5 px-2 bg-white/[0.04]">
@@ -70,9 +70,9 @@ export default function AudioAnalysis() {
         </div>
 
         {/* Mode Switcher */}
-        <div className="flex p-1 rounded-xl bg-white/[0.04] border border-white/10">
+        <div className="flex w-full rounded-xl border border-white/10 bg-white/[0.04] p-1 sm:w-auto">
           <button
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-all sm:flex-none sm:px-3 sm:text-xs ${
               mode === 'upload'
                 ? 'bg-white text-black font-semibold'
                 : 'text-[#8c909c] hover:text-white'
@@ -82,7 +82,7 @@ export default function AudioAnalysis() {
             <Upload size={13} className="inline mr-1.5" /> File Upload
           </button>
           <button
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-all sm:flex-none sm:px-3 sm:text-xs ${
               mode === 'record'
                 ? 'bg-white text-black font-semibold'
                 : 'text-[#8c909c] hover:text-white'
@@ -97,7 +97,7 @@ export default function AudioAnalysis() {
       {/* Upload Mode */}
       {mode === 'upload' && (
         <div
-          className="mono-card p-12 text-center border-dashed border-white/20 hover:border-white/40 cursor-pointer transition-all"
+          className="mono-card cursor-pointer border-dashed border-white/20 p-6 text-center transition-all hover:border-white/40 sm:p-12"
           onClick={() => fileInputRef.current?.click()}
         >
           <div className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-center mx-auto mb-4 text-white">
@@ -117,7 +117,7 @@ export default function AudioAnalysis() {
 
       {/* Record Mode */}
       {mode === 'record' && (
-        <div className="mono-card p-8 text-center space-y-6">
+        <div className="mono-card space-y-6 p-5 text-center sm:p-8">
           {!recorder.isRecording && !recorder.audioBlob && (
             <div>
               <button className="btn-white text-xs px-8 py-3.5 shadow-lg shadow-white/10" onClick={recorder.start}>
@@ -163,11 +163,11 @@ export default function AudioAnalysis() {
                   <audio controls src={recorder.audioUrl} className="w-full" />
                 </div>
               )}
-              <div className="flex gap-3 justify-center pt-2">
-                <button className="btn-white text-xs px-6 py-2.5" onClick={analyzeRecording} disabled={loading}>
+              <div className="flex flex-col justify-center gap-3 pt-2 sm:flex-row">
+                <button className="btn-white w-full justify-center px-6 py-2.5 text-xs sm:w-auto" onClick={analyzeRecording} disabled={loading}>
                   <Play size={14} className="text-black" /> Analyze Speech Emotion
                 </button>
-                <button className="btn-outline text-xs px-5 py-2.5" onClick={() => { recorder.start(); setResult(null); }}>
+                <button className="btn-outline w-full justify-center px-5 py-2.5 text-xs sm:w-auto" onClick={() => { recorder.start(); setResult(null); }}>
                   <RotateCcw size={14} /> Re-record
                 </button>
               </div>
@@ -199,8 +199,8 @@ export default function AudioAnalysis() {
           </div>
 
           {/* Full Distribution Bars */}
-          <div className="md:col-span-2 mono-card p-6 space-y-4">
-            <div className="flex items-center justify-between">
+          <div className="mono-card min-w-0 space-y-4 p-4 sm:p-6 md:col-span-2">
+            <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between">
               <h3 className="text-sm font-semibold text-white">
                 LogMelCNN 8-Class Probability Distribution
               </h3>

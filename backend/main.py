@@ -113,6 +113,7 @@ app = FastAPI(
     description="Real-Time Multimodal Emotion Recognition System",
     version="1.0.0",
     lifespan=lifespan,
+    telemetry={"tracing": False, "metrics": False, "logs": False},
 )
 
 app.add_middleware(

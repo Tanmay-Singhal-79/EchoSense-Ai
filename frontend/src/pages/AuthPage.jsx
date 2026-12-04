@@ -9,6 +9,8 @@ function getErrorMessage(error) {
     'auth/invalid-email': 'Enter a valid email address.',
     'auth/invalid-credential': 'Email or password is incorrect.',
     'auth/weak-password': 'Use a password with at least 6 characters.',
+    'auth/invalid-api-key': 'Firebase rejected the web API key. In Vercel, set VITE_FIREBASE_API_KEY to the apiKey from Firebase Console > Project settings > General > Your apps > Web app config, then redeploy.',
+    'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'Firebase rejected the web API key. In Vercel, set VITE_FIREBASE_API_KEY to the apiKey from Firebase Console > Project settings > General > Your apps > Web app config, then redeploy.',
     'auth/popup-closed-by-user': 'The Google sign-in window was closed before completing.',
     'auth/popup-blocked': 'Allow pop-ups for this site and try Google sign-in again.',
     'auth/unauthorized-domain': 'This domain is not authorized in Firebase Authentication.',
@@ -60,20 +62,20 @@ export default function AuthPage({ mode = 'login' }) {
   };
 
   return (
-    <main className="min-h-screen bg-black text-white flex items-center justify-center px-4 py-10">
+    <main className="min-h-dvh bg-black text-white flex items-center justify-center px-4 py-6 sm:py-10">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
+        <div className="text-center mb-6 sm:mb-8">
           <div className="w-12 h-12 mx-auto mb-4 rounded-2xl bg-white text-black flex items-center justify-center">
             <Activity size={25} />
           </div>
           <p className="text-xs text-[#8c909c] font-mono tracking-[0.2em] uppercase">EchoSense AI</p>
-          <h1 className="mt-2 text-2xl font-bold">{isSignup ? 'Create your account' : 'Welcome back'}</h1>
+          <h1 className="mt-2 text-xl font-bold sm:text-2xl">{isSignup ? 'Create your account' : 'Welcome back'}</h1>
           <p className="mt-2 text-sm text-[#8c909c]">
             {isSignup ? 'Save your analysis history to your account.' : 'Sign in to access your private analysis history.'}
           </p>
         </div>
 
-        <div className="mono-card p-6 sm:p-8">
+        <div className="mono-card p-5 sm:p-8">
           {!configured && !import.meta.env.DEV && (
             <div className="mb-5 rounded-xl border border-amber-500/30 bg-amber-950/20 p-3 text-xs text-amber-200">
               Firebase client settings are missing. Add the VITE_FIREBASE_* environment variables in Vercel, then redeploy.
@@ -112,7 +114,7 @@ export default function AuthPage({ mode = 'login' }) {
                 required
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#08090b] px-3.5 py-3 text-sm text-white outline-none focus:border-white/30"
+                className="mt-1.5 min-h-11 w-full rounded-xl border border-white/10 bg-[#08090b] px-3.5 py-3 text-sm text-white outline-none focus:border-white/30"
                 placeholder="you@example.com"
               />
             </label>
@@ -125,7 +127,7 @@ export default function AuthPage({ mode = 'login' }) {
                 required
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#08090b] px-3.5 py-3 text-sm text-white outline-none focus:border-white/30"
+                className="mt-1.5 min-h-11 w-full rounded-xl border border-white/10 bg-[#08090b] px-3.5 py-3 text-sm text-white outline-none focus:border-white/30"
                 placeholder={isSignup ? 'At least 6 characters' : 'Your password'}
               />
             </label>
