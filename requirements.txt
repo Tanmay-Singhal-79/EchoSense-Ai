@@ -1,1 +1,13 @@
--r backend/requirements.txt
+fastapi
+uvicorn[standard]
+python-multipart
+websockets
+torch
+librosa
+numpy>=1.26,<2.0
+soundfile
+opencv-python-headless>=4.8,<4.12
+deepface
+tf-keras==2.18.0
+tensorflow==2.18.1
+pydantic>=2.0
