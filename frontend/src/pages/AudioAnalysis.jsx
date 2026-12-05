@@ -187,7 +187,14 @@ export default function AudioAnalysis() {
       )}
 
       {/* Results */}
-      {result && (
+      {result && result.speech_detected === false ? (
+        <div className="mono-card p-6 text-center">
+          <h3 className="text-sm font-semibold text-white">No speech detected</h3>
+          <p className="mt-2 text-xs text-[#8c909c]">
+            No audio emotion estimate is available for this silent sample.
+          </p>
+        </div>
+      ) : result && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-fadeIn">
           {/* Main Emotion Card */}
           <div className="mono-card p-6 flex flex-col items-center justify-center text-center space-y-4">
@@ -214,10 +221,8 @@ export default function AudioAnalysis() {
       {/* Spectrum Feature Card matching reference */}
       <AcousticSpectrum
         isActive={recorder.isRecording || result !== null}
-        pitch={result ? '158.4 Hz' : '152.1 Hz'}
-        energy={result ? '0.52' : '0.48'}
-        wpm={result ? '142' : '145'}
         audioEmotion={result?.emotion}
+        showSpectrum={false}
       />
     </div>
   );

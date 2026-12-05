@@ -3,7 +3,12 @@ import { getEmotionConfig } from '../utils/emotionConfig';
 /**
  * High-tech Emotion Display Badge matching reference theme.
  */
-export default function EmotionBadge({ emotion, confidence, size = 'md' }) {
+export default function EmotionBadge({
+  emotion,
+  confidence,
+  confidenceLabel = 'Confidence',
+  size = 'md',
+}) {
   const config = getEmotionConfig(emotion);
 
   const sizes = {
@@ -22,7 +27,7 @@ export default function EmotionBadge({ emotion, confidence, size = 'md' }) {
       </span>
       {confidence !== undefined && (
         <span className={`${s.badge} status-pill font-mono`}>
-          {confidence.toFixed(1)}%
+          {confidenceLabel}: {confidence.toFixed(1)}%
         </span>
       )}
     </div>

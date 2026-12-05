@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  Radio, Video, Mic, Camera, Layers,
-  Play, Square, Wifi, WifiOff, AlertCircle, VideoOff, Volume2,
+  Mic, Camera, Play, Square, AlertCircle, VideoOff,
 } from 'lucide-react';
 import { getWsUrl } from '../services/api';
 import { auth } from '../firebase';
@@ -10,66 +9,28 @@ import { convertBlobToWav } from '../utils/audioUtils';
 import EmotionBadge from '../components/EmotionBadge';
 import FaceMeshOverlay from '../components/FaceMeshOverlay';
 import AcousticSpectrum from '../components/AcousticSpectrum';
-import { getEmotionConfig } from '../utils/emotionConfig';
+import { calculateLiveFusion, smoothFaceResult } from '../utils/liveEmotion';
 
-const FACE_TO_AUDIO_MAP = {
-  neutral: 'Neutral',
-  happy: 'Happy',
-  sad: 'Sad',
-  angry: 'Angry',
-  fear: 'Fearful',
-  disgust: 'Disgust',
-  surprise: 'Surprised',
-};
-
-const AUDIO_LABELS = [
-  'Neutral', 'Calm', 'Happy', 'Sad',
-  'Angry', 'Fearful', 'Disgust', 'Surprised',
-];
-
-function calculateFusion(faceRes, audioRes) {
-  if (!faceRes?.scores && !audioRes?.probabilities) return null;
-  if (!faceRes?.scores) return { emotion: audioRes.emotion, scores: audioRes.probabilities, confidence: audioRes.confidence };
-  if (!audioRes?.probabilities) return { emotion: faceRes.emotion, scores: faceRes.scores, confidence: faceRes.scores?.[faceRes.emotion] };
-
-  const fused = {};
-  for (const label of AUDIO_LABELS) {
-    const audioScore = audioRes.probabilities[label] || 0;
-    const faceKey = Object.keys(FACE_TO_AUDIO_MAP).find((k) => FACE_TO_AUDIO_MAP[k] === label);
-    const faceScore = faceKey ? (faceRes.scores[faceKey] || 0) : 0;
-    fused[label] = audioScore * 0.5 + faceScore * 0.5;
-  }
-
-  const total = Object.values(fused).reduce((a, b) => a + b, 0);
-  if (total > 0) {
-    for (const k in fused) {
-      fused[k] = Math.round((fused[k] * 100) / total);
-    }
-  }
-
-  const topEmotion = Object.keys(fused).reduce((a, b) => (fused[a] > fused[b] ? a : b));
-  return {
-    emotion: topEmotion,
-    confidence: fused[topEmotion],
-    scores: fused,
-    method: '50/50 Late Fusion',
-  };
-}
+const FACE_RESULT_STALE_MS = 5000;
+const AUDIO_RESULT_STALE_MS = 10000;
+const FACE_FRAME_TIMEOUT_MS = 8000;
 
 export default function LiveDetection() {
   const [wsConnected, setWsConnected] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [faceResult, setFaceResult] = useState(null);
   const [audioResult, setAudioResult] = useState(null);
-  const [fusionResult, setFusionResult] = useState(null);
-  const [faceHistory, setFaceHistory] = useState([]);
   const [audioActivity, setAudioActivity] = useState('Standby');
   const [error, setError] = useState(null);
   const [fps, setFps] = useState(0);
+  const [now, setNow] = useState(0);
+  const [faceProcessingSlow, setFaceProcessingSlow] = useState(false);
 
   const wsRef = useRef(null);
   const wsAuthenticatedRef = useRef(false);
   const frameIntervalRef = useRef(null);
+  const faceFramePendingRef = useRef(false);
+  const faceFrameTimeoutRef = useRef(null);
   const audioIntervalRef = useRef(null);
   const fpsCountRef = useRef(0);
   const fpsTimerRef = useRef(null);
@@ -105,43 +66,47 @@ export default function LiveDetection() {
           setError(data.error || 'Live detection authentication failed.');
           ws.close();
         } else if (data.type === 'face_result') {
+          faceFramePendingRef.current = false;
+          clearTimeout(faceFrameTimeoutRef.current);
+          setFaceProcessingSlow(false);
           fpsCountRef.current++;
-          faceResultRef.current = data;
-          setFaceResult(data);
-
-          if (data.face_detected) {
-            setFaceHistory((prev) => {
-              const next = [...prev, { emotion: data.emotion, time: Date.now() }];
-              return next.slice(-30);
-            });
-          }
-
-          if (audioResultRef.current) {
-            const fused = calculateFusion(data, audioResultRef.current);
-            setFusionResult(fused);
-          }
+          const receivedAt = Date.now();
+          const previousFace = faceResultRef.current
+            && receivedAt - faceResultRef.current.receivedAt < FACE_RESULT_STALE_MS
+            ? faceResultRef.current
+            : null;
+          const smoothed = smoothFaceResult(previousFace, data);
+          const received = { ...smoothed, receivedAt };
+          faceResultRef.current = received;
+          setFaceResult(received);
         } else if (data.type === 'audio_result') {
-          audioResultRef.current = data;
-          setAudioResult(data);
-          setAudioActivity(`Acoustic slice: ${data.emotion} (${data.confidence}%)`);
-
-          if (faceResultRef.current) {
-            const fused = calculateFusion(faceResultRef.current, data);
-            setFusionResult(fused);
-          }
+          const received = { ...data, receivedAt: Date.now() };
+          audioResultRef.current = received;
+          setAudioResult(received);
+          setAudioActivity(data.speech_detected
+            ? `Acoustic sample: ${data.emotion} (${data.confidence}%)`
+            : 'No speech detected; no audio estimate.');
         } else if (data.type === 'multimodal_result') {
           if (data.audio) {
-            audioResultRef.current = data.audio;
-            setAudioResult(data.audio);
+            const received = { ...data.audio, receivedAt: Date.now() };
+            audioResultRef.current = received;
+            setAudioResult(received);
+            setAudioActivity(received.speech_detected
+              ? `Acoustic sample: ${received.emotion} (${received.confidence}%)`
+              : 'No speech detected; no audio estimate.');
           }
           if (data.face) {
-            faceResultRef.current = data.face;
-            setFaceResult(data.face);
+            const smoothed = smoothFaceResult(faceResultRef.current, data.face);
+            const received = { ...smoothed, receivedAt: Date.now() };
+            faceResultRef.current = received;
+            setFaceResult(received);
           }
-          setFusionResult(data.fusion);
         } else if (data.type === 'audio_error') {
           console.warn('Audio chunk error:', data.error);
         } else if (data.type === 'face_error') {
+          faceFramePendingRef.current = false;
+          clearTimeout(faceFrameTimeoutRef.current);
+          setFaceProcessingSlow(false);
           console.warn('Face error:', data.error);
         }
       } catch (err) {
@@ -150,6 +115,9 @@ export default function LiveDetection() {
     };
 
     ws.onclose = () => {
+      faceFramePendingRef.current = false;
+      clearTimeout(faceFrameTimeoutRef.current);
+      setFaceProcessingSlow(false);
       wsAuthenticatedRef.current = false;
       setWsConnected(false);
     };
@@ -163,7 +131,7 @@ export default function LiveDetection() {
   }, []);
 
   // Continuous speech chunk capture with WAV conversion
-  const startAudioCapture = (ws) => {
+  const startAudioCapture = () => {
     if (!audioStreamRef.current) return;
     const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
       ? 'audio/webm;codecs=opus'
@@ -226,10 +194,11 @@ export default function LiveDetection() {
     setError(null);
     setFaceResult(null);
     setAudioResult(null);
-    setFusionResult(null);
     faceResultRef.current = null;
     audioResultRef.current = null;
-    setFaceHistory([]);
+    faceFramePendingRef.current = false;
+    setFaceProcessingSlow(false);
+    setNow(Date.now());
     fpsCountRef.current = 0;
     setFps(0);
 
@@ -247,9 +216,8 @@ export default function LiveDetection() {
       console.warn('Microphone not available:', err);
     }
 
-    let ws;
     try {
-      ws = await connectWs();
+      await connectWs();
     } catch (err) {
       webcam.stop();
       if (audioStreamRef.current) {
@@ -263,16 +231,27 @@ export default function LiveDetection() {
 
     frameIntervalRef.current = setInterval(() => {
       if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN || !wsAuthenticatedRef.current) return;
+      if (faceFramePendingRef.current) return;
       const b64 = webcam.captureBase64();
       if (b64) {
-        wsRef.current.send(JSON.stringify({ type: 'face_frame', data: b64 }));
+        faceFramePendingRef.current = true;
+        try {
+          wsRef.current.send(JSON.stringify({ type: 'face_frame', data: b64 }));
+          faceFrameTimeoutRef.current = setTimeout(() => {
+            setFaceProcessingSlow(true);
+          }, FACE_FRAME_TIMEOUT_MS);
+        } catch (sendError) {
+          faceFramePendingRef.current = false;
+          setError(sendError.message || 'Could not send a camera frame.');
+        }
       }
     }, 400);
 
-    startAudioCapture(ws);
+    startAudioCapture();
 
     fpsTimerRef.current = setInterval(() => {
       setFps(fpsCountRef.current);
+      setNow(Date.now());
       fpsCountRef.current = 0;
     }, 1000);
   };
@@ -282,6 +261,9 @@ export default function LiveDetection() {
     webcam.stop();
 
     if (frameIntervalRef.current) clearInterval(frameIntervalRef.current);
+    if (faceFrameTimeoutRef.current) clearTimeout(faceFrameTimeoutRef.current);
+    faceFramePendingRef.current = false;
+    setFaceProcessingSlow(false);
     if (audioIntervalRef.current) clearInterval(audioIntervalRef.current);
     if (fpsTimerRef.current) clearInterval(fpsTimerRef.current);
 
@@ -309,8 +291,17 @@ export default function LiveDetection() {
     return () => stopLive();
   }, []);
 
-  const dominantEmotion = fusionResult?.emotion || faceResult?.emotion || 'Neutral';
-  const confidenceScore = fusionResult?.confidence || faceResult?.scores?.[faceResult?.emotion] || 81;
+  const currentFaceResult = isRunning && faceResult?.face_detected
+    && now - faceResult.receivedAt < FACE_RESULT_STALE_MS
+    ? faceResult
+    : null;
+  const currentAudioResult = isRunning && audioResult
+    && now - audioResult.receivedAt < AUDIO_RESULT_STALE_MS
+    ? audioResult
+    : null;
+  const fusionResult = calculateLiveFusion(currentFaceResult, currentAudioResult);
+  const dominantEmotion = fusionResult?.emotion;
+  const confidenceScore = fusionResult?.confidence;
 
   return (
     <div className="space-y-6 animate-fadeIn">
@@ -392,7 +383,7 @@ export default function LiveDetection() {
                 </h3>
               </div>
               <span className="status-pill text-[10px]">
-                Attention Fusion Active
+                Experimental score blend
               </span>
             </div>
 
@@ -409,10 +400,10 @@ export default function LiveDetection() {
               {isRunning && (
                 <FaceMeshOverlay
                   videoRef={webcam.videoRef}
-                  faceRegion={faceResult?.face_region}
-                  faceDetected={faceResult?.face_detected}
-                  emotion={faceResult?.emotion}
-                  confidence={faceResult?.scores?.[faceResult?.emotion]}
+                  faceRegion={currentFaceResult?.face_region}
+                  faceDetected={Boolean(currentFaceResult)}
+                  emotion={currentFaceResult?.emotion}
+                  confidence={currentFaceResult?.scores?.[currentFaceResult?.emotion]}
                   isActive={isRunning}
                 />
               )}
@@ -435,22 +426,18 @@ export default function LiveDetection() {
               <div className="z-20 flex items-center justify-center">
                 <div className="bg-[#121317]/90 border border-white/20 px-4 py-1.5 rounded-xl backdrop-blur-md shadow-xl text-center">
                   <p className="text-xs font-bold text-white tracking-wide">
-                    Subject #01: {isRunning ? dominantEmotion : 'Standby'}
+                    Subject #01: {isRunning ? (dominantEmotion || 'Awaiting both samples') : 'Standby'}
                   </p>
                 </div>
               </div>
 
               {/* Bottom Metrics Pills (matching Reference Screenshot 2) */}
               <div className="z-20 flex items-center justify-center gap-2">
-                <span className="metric-pill text-[10px]">
-                  Valence: {dominantEmotion === 'Happy' ? '+0.68' : dominantEmotion === 'Sad' ? '-0.42' : '+0.64'}
-                </span>
-                <span className="metric-pill text-[10px]">
-                  Arousal: {dominantEmotion === 'Angry' ? '0.78' : '0.36'}
-                </span>
-                <span className="metric-pill text-[10px] text-white">
-                  Confidence: {confidenceScore}%
-                </span>
+                {confidenceScore !== undefined && (
+                  <span className="metric-pill text-[10px] text-white">
+                    Top-class score: {confidenceScore}%
+                  </span>
+                )}
               </div>
             </div>
 
@@ -459,19 +446,19 @@ export default function LiveDetection() {
               <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
                 <span className="text-xs text-[#8c909c]">Happiness</span>
                 <span className="text-xs font-mono font-bold text-white">
-                  {faceResult?.scores?.happy || 68}%
+                  {currentFaceResult?.scores?.happy?.toFixed(1) ?? '—'}{currentFaceResult ? '%' : ''}
                 </span>
               </div>
               <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
                 <span className="text-xs text-[#8c909c]">Neutrality</span>
                 <span className="text-xs font-mono font-bold text-white">
-                  {faceResult?.scores?.neutral || 22}%
+                  {currentFaceResult?.scores?.neutral?.toFixed(1) ?? '—'}{currentFaceResult ? '%' : ''}
                 </span>
               </div>
               <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
                 <span className="text-xs text-[#8c909c]">Sadness</span>
                 <span className="text-xs font-mono font-bold text-white">
-                  {faceResult?.scores?.sad || 10}%
+                  {currentFaceResult?.scores?.sad?.toFixed(1) ?? '—'}{currentFaceResult ? '%' : ''}
                 </span>
               </div>
             </div>
@@ -480,10 +467,8 @@ export default function LiveDetection() {
           {/* Real-Time Speech Emotion Spectrum Equalizer (Screenshots 1 & 2) */}
           <AcousticSpectrum
             isActive={isRunning}
-            pitch={isRunning ? '152.1 Hz' : '0.0 Hz'}
-            energy={isRunning ? '0.48' : '0.00'}
-            wpm={isRunning ? '145' : '0'}
-            audioEmotion={audioResult?.emotion}
+            audioEmotion={currentAudioResult?.speech_detected ? currentAudioResult.emotion : null}
+            showSpectrum={false}
           />
         </div>
 
@@ -499,17 +484,24 @@ export default function LiveDetection() {
                 </h3>
               </div>
               <span className="status-pill text-[10px]">
-                50/50 Attention Fusion
+                {fusionResult?.method || 'Waiting for fresh samples'}
               </span>
             </div>
 
-            <EmotionBadge
-              emotion={fusionResult?.emotion || dominantEmotion}
-              confidence={fusionResult?.confidence || confidenceScore}
-            />
+            {fusionResult ? (
+              <EmotionBadge
+                emotion={dominantEmotion}
+                confidence={confidenceScore}
+                confidenceLabel="Score"
+              />
+            ) : (
+              <div className="py-4 text-center text-xs text-[#717686]">
+                Waiting for a fresh face result and a speech sample. No single-modality fallback is shown.
+              </div>
+            )}
 
             <p className="text-[11px] text-[#717686] font-mono text-center">
-              Consensus derived from speech acoustics and facial features
+              Model estimates from expression and voice patterns; not verified feelings or classroom assessments.
             </p>
           </div>
 
@@ -517,19 +509,24 @@ export default function LiveDetection() {
           <div className="mono-card min-w-0 space-y-3 p-4 sm:p-5">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-semibold text-[#8c909c] uppercase tracking-wider flex items-center gap-1.5">
-                <Camera size={13} className="text-white/70" /> Facial Emotion (DeepFace)
+                <Camera size={13} className="text-white/70" /> Facial Expression Estimate
               </h4>
               <span className="text-[10px] text-[#717686] font-mono">Visual Stream</span>
             </div>
 
-            {faceResult && faceResult.face_detected ? (
+            {currentFaceResult ? (
               <EmotionBadge
-                emotion={faceResult.emotion}
-                confidence={faceResult.scores?.[faceResult.emotion]}
+                emotion={currentFaceResult.emotion}
+                confidence={currentFaceResult.scores?.[currentFaceResult.emotion]}
+                confidenceLabel="Score"
               />
             ) : (
               <div className="py-4 text-center text-xs text-[#717686]">
-                {isRunning ? 'Detecting facial expressions...' : 'Stream inactive'}
+                {isRunning
+                  ? faceProcessingSlow
+                    ? 'Face analysis is taking longer than expected...'
+                    : 'Detecting facial expressions...'
+                  : 'Stream inactive'}
               </div>
             )}
           </div>
@@ -543,17 +540,22 @@ export default function LiveDetection() {
               <span className="text-[10px] text-[#717686] font-mono">16kHz PCM</span>
             </div>
 
-            {audioResult ? (
+            {currentAudioResult?.speech_detected ? (
               <div className="space-y-2">
                 <EmotionBadge
-                  emotion={audioResult.emotion}
-                  confidence={audioResult.confidence}
+                  emotion={currentAudioResult.emotion}
+                  confidence={currentAudioResult.confidence}
+                  confidenceLabel="Score"
                 />
                 <p className="text-[10px] text-[#717686] text-center font-mono">{audioActivity}</p>
               </div>
             ) : (
               <div className="py-4 text-center text-xs text-[#717686]">
-                {isRunning ? audioActivity : 'Microphone inactive'}
+                {currentAudioResult
+                  ? 'No speech detected in the latest sample; no emotion estimate.'
+                  : isRunning
+                    ? (audioResult ? 'Waiting for a fresh audio sample...' : audioActivity)
+                    : 'Microphone inactive'}
               </div>
             )}
           </div>

@@ -80,12 +80,26 @@ class FaceEmotionPredictor:
                 enforce_detection=False,
             )
             face = result[0]
+            region = face.get("region", {})
+            face_detected = (
+                float(face.get("face_confidence", 0)) > 0
+                and int(region.get("w", 0)) > 0
+                and int(region.get("h", 0)) > 0
+            )
+            if not face_detected:
+                return {
+                    "emotion": "unknown",
+                    "scores": {label: 0.0 for label in FACE_LABELS},
+                    "face_region": {},
+                    "face_detected": False,
+                }
+
             scores = face["emotion"]
             return {
                 "emotion": str(face["dominant_emotion"]),
                 "scores": {k: round(float(v), 2) for k, v in scores.items()},
-                "face_region": face.get("region", {}),
-                "face_detected": True,
+                "face_region": region,
+                "face_detected": face_detected,
             }
         except Exception:
             return {

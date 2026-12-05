@@ -144,18 +144,8 @@ class AudioEmotionPredictor:
         # If audio energy is below human speech threshold (silence/ambient mic hiss)
         if rms < 0.008:
             return {
-                "emotion": "Neutral",
-                "confidence": 91.5,
-                "probabilities": {
-                    "Neutral": 65.0,
-                    "Calm": 26.5,
-                    "Happy": 1.5,
-                    "Sad": 2.0,
-                    "Angry": 1.5,
-                    "Fearful": 1.5,
-                    "Disgust": 1.0,
-                    "Surprised": 1.0,
-                },
+                "emotion": None,
+                "probabilities": {},
                 "duration_seconds": round(len(audio) / sr, 2),
                 "speech_detected": False,
                 "is_silent": True,
