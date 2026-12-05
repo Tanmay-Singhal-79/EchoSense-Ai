@@ -46,88 +46,137 @@ export default function LiveDetection() {
   // Connect WebSocket
   const connectWs = useCallback(async () => {
     const currentUser = auth?.currentUser;
-    const token = currentUser ? await currentUser.getIdToken() : null;
+    if (!currentUser) {
+      throw new Error('Firebase sign-in is missing. Sign out, then sign in again.');
+    }
+    const token = await currentUser.getIdToken();
+    if (!token) {
+      throw new Error('Firebase did not provide a sign-in token. Sign in again.');
+    }
     const url = getWsUrl();
-    const ws = new WebSocket(url);
-    wsRef.current = ws;
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(url);
+      wsRef.current = ws;
+      let settled = false;
+      let authenticated = false;
 
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ type: 'auth', token }));
-    };
+      const settle = (callback, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(authTimeout);
+        callback(value);
+      };
 
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === 'auth_ok') {
-          wsAuthenticatedRef.current = true;
-          setWsConnected(true);
-          setError(null);
-        } else if (data.type === 'auth_error') {
-          setError(data.error || 'Live detection authentication failed.');
+      const authTimeout = setTimeout(() => {
+        const message = 'The live backend did not confirm sign-in within 15 seconds.';
+        setError(message);
+        settle(reject, new Error(message));
+        ws.close();
+      }, 15000);
+
+      ws.onopen = () => {
+        try {
+          ws.send(JSON.stringify({ type: 'auth', token }));
+        } catch (sendError) {
+          settle(reject, sendError);
           ws.close();
-        } else if (data.type === 'face_result') {
-          faceFramePendingRef.current = false;
-          clearTimeout(faceFrameTimeoutRef.current);
-          setFaceProcessingSlow(false);
-          fpsCountRef.current++;
-          const receivedAt = Date.now();
-          const previousFace = faceResultRef.current
-            && receivedAt - faceResultRef.current.receivedAt < FACE_RESULT_STALE_MS
-            ? faceResultRef.current
-            : null;
-          const smoothed = smoothFaceResult(previousFace, data);
-          const received = { ...smoothed, receivedAt };
-          faceResultRef.current = received;
-          setFaceResult(received);
-        } else if (data.type === 'audio_result') {
-          const received = { ...data, receivedAt: Date.now() };
-          audioResultRef.current = received;
-          setAudioResult(received);
-          setAudioActivity(data.speech_detected
-            ? `Acoustic sample: ${data.emotion} (${data.confidence}%)`
-            : 'No speech detected; no audio estimate.');
-        } else if (data.type === 'multimodal_result') {
-          if (data.audio) {
-            const received = { ...data.audio, receivedAt: Date.now() };
-            audioResultRef.current = received;
-            setAudioResult(received);
-            setAudioActivity(received.speech_detected
-              ? `Acoustic sample: ${received.emotion} (${received.confidence}%)`
-              : 'No speech detected; no audio estimate.');
-          }
-          if (data.face) {
-            const smoothed = smoothFaceResult(faceResultRef.current, data.face);
-            const received = { ...smoothed, receivedAt: Date.now() };
+        }
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'auth_ok') {
+            authenticated = true;
+            wsAuthenticatedRef.current = true;
+            setWsConnected(true);
+            setError(null);
+            settle(resolve, ws);
+          } else if (data.type === 'auth_error') {
+            const message = data.error || 'Live detection authentication failed.';
+            setError(message);
+            settle(reject, new Error(message));
+            ws.close();
+          } else if (data.type === 'face_result') {
+            faceFramePendingRef.current = false;
+            clearTimeout(faceFrameTimeoutRef.current);
+            setFaceProcessingSlow(false);
+            fpsCountRef.current++;
+            const receivedAt = Date.now();
+            const previousFace = faceResultRef.current
+              && receivedAt - faceResultRef.current.receivedAt < FACE_RESULT_STALE_MS
+              ? faceResultRef.current
+              : null;
+            const smoothed = smoothFaceResult(previousFace, data);
+            const received = { ...smoothed, receivedAt };
             faceResultRef.current = received;
             setFaceResult(received);
+          } else if (data.type === 'audio_result') {
+            const received = { ...data, receivedAt: Date.now() };
+            audioResultRef.current = received;
+            setAudioResult(received);
+            setAudioActivity(data.speech_detected
+              ? `Acoustic sample: ${data.emotion} (${data.confidence}%)`
+              : 'No speech detected; no audio estimate.');
+          } else if (data.type === 'multimodal_result') {
+            if (data.audio) {
+              const received = { ...data.audio, receivedAt: Date.now() };
+              audioResultRef.current = received;
+              setAudioResult(received);
+              setAudioActivity(received.speech_detected
+                ? `Acoustic sample: ${received.emotion} (${received.confidence}%)`
+                : 'No speech detected; no audio estimate.');
+            }
+            if (data.face) {
+              const smoothed = smoothFaceResult(faceResultRef.current, data.face);
+              const received = { ...smoothed, receivedAt: Date.now() };
+              faceResultRef.current = received;
+              setFaceResult(received);
+            }
+          } else if (data.type === 'audio_error') {
+            console.warn('Audio chunk error:', data.error);
+          } else if (data.type === 'face_error') {
+            faceFramePendingRef.current = false;
+            clearTimeout(faceFrameTimeoutRef.current);
+            setFaceProcessingSlow(false);
+            console.warn('Face error:', data.error);
           }
-        } else if (data.type === 'audio_error') {
-          console.warn('Audio chunk error:', data.error);
-        } else if (data.type === 'face_error') {
-          faceFramePendingRef.current = false;
-          clearTimeout(faceFrameTimeoutRef.current);
-          setFaceProcessingSlow(false);
-          console.warn('Face error:', data.error);
+        } catch (err) {
+          console.error('WS parse error:', err);
         }
-      } catch (err) {
-        console.error('WS parse error:', err);
-      }
-    };
+      };
 
-    ws.onclose = () => {
-      faceFramePendingRef.current = false;
-      clearTimeout(faceFrameTimeoutRef.current);
-      setFaceProcessingSlow(false);
-      wsAuthenticatedRef.current = false;
-      setWsConnected(false);
-    };
+      ws.onclose = (event) => {
+        faceFramePendingRef.current = false;
+        clearTimeout(faceFrameTimeoutRef.current);
+        setFaceProcessingSlow(false);
+        wsAuthenticatedRef.current = false;
+        setWsConnected(false);
+        const isCurrentSocket = wsRef.current === ws;
+        if (isCurrentSocket) wsRef.current = null;
 
-    ws.onerror = () => {
-      setError('Live connection failed. Check your network and Firebase sign-in.');
-      setWsConnected(false);
-    };
+        if (!settled) {
+          const message = authenticated
+            ? `Live backend disconnected (code ${event.code}).`
+            : `Live connection closed before sign-in was confirmed (code ${event.code}).`;
+          if (authenticated && isCurrentSocket) setError(message);
+          settle(reject, new Error(message));
+        } else if (authenticated && isCurrentSocket) {
+          setError(`Live backend disconnected (code ${event.code}).`);
+        }
+      };
 
-    return ws;
+      ws.onerror = () => {
+        setWsConnected(false);
+        if (!settled) {
+          const message = 'Could not open the live WebSocket. Check the backend connection and sign-in.';
+          setError(message);
+          settle(reject, new Error(message));
+        } else if (authenticated) {
+          setError('The live WebSocket was interrupted. Stop and restart live detection.');
+        }
+      };
+    });
   }, []);
 
   // Continuous speech chunk capture with WAV conversion
@@ -220,6 +269,10 @@ export default function LiveDetection() {
       await connectWs();
     } catch (err) {
       webcam.stop();
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
       if (audioStreamRef.current) {
         audioStreamRef.current.getTracks().forEach((track) => track.stop());
         audioStreamRef.current = null;
@@ -279,9 +332,10 @@ export default function LiveDetection() {
     }
 
     if (wsRef.current) {
-      wsAuthenticatedRef.current = false;
-      wsRef.current.close();
+      const ws = wsRef.current;
       wsRef.current = null;
+      wsAuthenticatedRef.current = false;
+      ws.close();
     }
     setWsConnected(false);
     setAudioActivity('Standby');
